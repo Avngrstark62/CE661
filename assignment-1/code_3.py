@@ -2,6 +2,7 @@ import sys
 import vtk
 
 
+# Linearly interpolate the contour intersection point on an edge
 def interpolate_point(p1, v1, p2, v2, isovalue):
     t = (isovalue - v1) / (v2 - v1)
 
@@ -12,11 +13,13 @@ def interpolate_point(p1, v1, p2, v2, isovalue):
     return (x, y, z)
 
 
+# Check whether the isocontour crosses an edge
 def edge_crosses(v1, v2, isovalue):
     return (v1 < isovalue and v2 > isovalue) or \
            (v1 > isovalue and v2 < isovalue)
 
 
+# Add a contour segment to the output polydata
 def add_segment(pt1, pt2, vtk_points, vtk_lines):
     id1 = vtk_points.InsertNextPoint(pt1)
     id2 = vtk_points.InsertNextPoint(pt2)
@@ -28,15 +31,18 @@ def add_segment(pt1, pt2, vtk_points, vtk_lines):
     vtk_lines.InsertNextCell(line)
 
 
+# Extract isocontour segments from the 2D image data
 def extract_isocontour(image_data, isovalue):
     dims = image_data.GetDimensions()
     nx, ny = dims[0], dims[1]
 
+    # Scalar values stored at grid points
     scalars = image_data.GetPointData().GetScalars()
 
     vtk_points = vtk.vtkPoints()
     vtk_lines = vtk.vtkCellArray()
 
+    # Traverse all cells in the uniform grid
     for j in range(ny - 1):
         for i in range(nx - 1):
 
@@ -62,6 +68,7 @@ def extract_isocontour(image_data, isovalue):
             s2 = scalars.GetTuple1(p2_id)
             s3 = scalars.GetTuple1(p3_id)
 
+            # Traverse edges starting from the bottom edge
             edges = [
                 (p0, s0, p1, s1),  # bottom
                 (p1, s1, p2, s2),  # right
@@ -71,6 +78,7 @@ def extract_isocontour(image_data, isovalue):
 
             pending_point = None
 
+            # Find contour-edge intersections for the current cell
             for pa, va, pb, vb in edges:
 
                 if edge_crosses(va, vb, isovalue):
@@ -96,6 +104,7 @@ def extract_isocontour(image_data, isovalue):
 
                         pending_point = None
 
+    # Create output polydata containing contour segments
     polydata = vtk.vtkPolyData()
     polydata.SetPoints(vtk_points)
     polydata.SetLines(vtk_lines)
@@ -103,6 +112,7 @@ def extract_isocontour(image_data, isovalue):
     return polydata
 
 
+# Read command line arguments
 if len(sys.argv) != 3:
     print("Usage:")
     print("python contour.py input.vti isovalue")
@@ -111,21 +121,25 @@ if len(sys.argv) != 3:
 input_file = sys.argv[1]
 isovalue = float(sys.argv[2])
 
+# Load input VTK image data
 reader = vtk.vtkXMLImageDataReader()
 reader.SetFileName(input_file)
 reader.Update()
 
 image_data = reader.GetOutput()
 
+# Extract contour for the specified isovalue
 polydata = extract_isocontour(image_data, isovalue)
 
 output_file = f"code_3_{isovalue}.vtp"
 
+# Write contour as VTK PolyData
 writer = vtk.vtkXMLPolyDataWriter()
 writer.SetFileName(output_file)
 writer.SetInputData(polydata)
 writer.Write()
 
+# Print basic output information
 print("Output written to:", output_file)
 print("Points:", polydata.GetNumberOfPoints())
 print("Lines:", polydata.GetNumberOfLines())
